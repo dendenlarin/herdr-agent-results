@@ -4,3 +4,6 @@
 **/jsconfig.json
 node_modules/
 tasks/
+__pycache__/
+*.pyc
+/data/

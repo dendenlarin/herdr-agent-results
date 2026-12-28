@@ -1,6 +1,6 @@
 {
   "name": "herdr-agent-results",
-  "description": "Open previews, pull requests and reports from agents in the current Herdr tab",
+  "description": "Final replies, links and reports from local coding agents in a Herdr tab",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -8,6 +8,6 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js && python3 -B -m unittest discover -s tests -p 'test_*.py'"
   }
 }

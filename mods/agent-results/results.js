@@ -21,7 +21,7 @@ function validHost(host) {
   return parts.every(p => /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(p));
 }
 
-function linkKind(link) {
+export function linkKind(link) {
   if (!link || text(link) !== link) return;
   if (/^~?\/(?![\\/])/.test(link)) return "path";
   if (/^(?:[a-z]:[\\/](?![\\/])|\\\\[a-z\d][\w.-]*\\[^\\/])/i.test(link) &&
@@ -69,8 +69,8 @@ function seconds(value) {
   return n <= Number.MAX_SAFE_INTEGER ? n : 0;
 }
 
-/** Collect explicitly published results from a single Herdr snapshot. */
-export function collectResults(snapshot) {
+/** Resolve every row against the current tab, even on a delayed click. */
+export function collectResults(snapshot, history = []) {
   const { terminals, spaces, panes } = snapshot ?? {};
   const space = active(spaces);
   const tab = active(space?.tabs);
@@ -118,5 +118,27 @@ export function collectResults(snapshot) {
       text(terminal.program?.name) || text(terminal.program) || address;
     results.set(address, { address, name, title, link, kind, at });
   }
-  return [...results.values()].sort((a, b) => b.at - a.at);
+  const rows = [...results.values()];
+  if (!history.length) return rows.sort((a, b) => b.at - a.at);
+
+  const current = new Map();
+  for (const terminal of terminals) {
+    if (terminal?.address) current.set(terminal.address, current.has(terminal.address) ? null : terminal);
+  }
+  for (const item of history) {
+    const { address } = item;
+    // A vanished helper can still have an adopted parent. Never fall back to
+    // that parent if a terminal with the original address exists anywhere.
+    const closed = !current.has(address);
+    const target = closed ? item.owner : item;
+    if (!target || machine(target.address) !== null || machine(address) !== null) continue;
+    const terminal = current.get(target.address);
+    if (!terminal || terminal.created_ms !== target.created) continue;
+    const pane = owner(target.address, owners, parents);
+    if (!pane || (closed && pane.terminal !== target.address)) continue;
+    const name = (!closed && pane.terminal === address && text(pane.name)) ||
+      (!closed && text(terminal.name)) || text(item.name) || (item.agent === "codex" ? "Codex" : "Claude Code");
+    rows.push({ ...item, name, closed });
+  }
+  return rows.sort((a, b) => b.at - a.at);
 }
