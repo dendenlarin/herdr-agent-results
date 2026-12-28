@@ -1,15 +1,29 @@
 # Agent Results
 
-Show the latest published link or file path from each terminal in the active Herdr tab. A helper without its own pane belongs to its nearest ancestor with a pane on the same machine.
+Read the latest replies from local agents in the active Herdr tab. The feed includes helpers launched under a pane. A reply can be a question, a failure report or a completed deliverable.
 
 ![Agent Results in the right panel](preview.png)
 
+## What you see
+
+The Results button sits beside Files and Changes. Its badge counts unread automatic replies in this tab. The panel header contains a checkmark for the listed replies, setup help and a close button. All and Artifacts count replies. A reply with three links still counts once.
+
+Rows show a dot for unread replies, a source name, terminal address, time and a short excerpt. Expand one reply at a time to read its Markdown. File, preview and pull request icons use the current theme. Only the first two destinations show while collapsed. A full short message can be marked read directly.
+
+## How it behaves
+
+- Working, idle, blocked and done remain Herdr terminal states. The mod never infers success from them. Each local agent's Stop handler supplies the final reply. A terminal with no final message adds nothing.
+- Selecting **Artifacts** hides text-only answers. Expanding, copying, opening a result or following its source marks that reply read. The panel's checkmark marks only the visible list, including items below the fold. Switching tabs recomputes membership.
+- Click a terminal ID to focus its pane or peek at a live helper. The address of a removed helper becomes inactive. Click HTTP(S) addresses to open them in the browser. File paths only copy. The panel does not open files, render remote images or run text from replies.
+- The command palette opens **Agent Results** in a 500 px dialog. Esc closes it. The side panel is optional.
+
 ## Install or upgrade
 
-1. Read the installed `AGENTS.md` in the Herdr app home. Honor `$HERDR_APP_HOME`, defaulting to `~/.config/herdr-app`. Check the active layout with `herdr-app status`.
-2. Back up any existing mod folder and the custom layout you will edit. Copy the contents of `mods/agent-results/` into `mods/agent-results/` under the app home. Write `mod.json` first, then `results.js` and the SVGs, then `main.js`. The app generates type declarations and editor files.
-3. For the command palette alone, this completes installation. **Agent Results** toggles the dialog and Esc closes it. Keep the existing key bindings. No hooks, package installation, background process or change to the user's agent configuration is needed.
-4. For a permanent button beside Files and Changes, follow [Side panel](#side-panel). Verify the result in Herdr.
+1. Read the Herdr app home's `AGENTS.md`. Honor `$HERDR_APP_HOME`, defaulting to `~/.config/herdr-app`. Inspect the current layout with `herdr-app status`.
+2. Explain the integration before enabling it. An optional user-level Stop hook runs a Python script, calls local `hc get` and checks process ancestry with `/bin/ps`. It stores final answers locally. Only connect clients the person chooses. Never grant hook trust silently.
+3. Back up the current mod and any layout you will edit. Follow the [manual installation](README.md#install). Copy the complete mod including `hook/results.py`. Write `mod.json` first and `main.js` last. The app supplies editor files and type declarations. Keep existing shortcuts and any existing Results blocks.
+4. Use the palette alone or add the [side panel](#side-panel). For automatic replies, run the [one-time setup](README.md#automatic-replies) from the installed copy. Launch a new client and review the new hook before testing.
+5. The connector edits `$CODEX_HOME/hooks.json` or `$CLAUDE_CONFIG_DIR/settings.json`, defaulting to `~/.codex` and `~/.claude`. It preserves unrelated handlers and creates a timestamped backup of an existing configuration before writing. It leaves Codex's `notify` and `config.toml` alone. Codex manages trust through its own menu.
 
 ## Side panel
 
@@ -36,24 +50,23 @@ Use the active custom layout when possible. Keep the tab bar, other panels, size
 
 The button registers `results` in `workspace.panels` so the built-in tabs can restore the selected side panel per space. A layout without this stack can use the palette by itself.
 
-## Instructions for an agent
+## Built from
 
-Use the main deliverable for the requested task. A report, a pull request and a preview are all useful results. Keep intermediate messages in the chat.
+- `main.js` supplies the button (`props().button`), side panel and palette dialog. It uses `readTextFile` with `watchFolder` on the mod's data directory. A failed watch retries after five seconds. Each view cancels pending tasks on close. Only opaque read IDs and panel registration go into shared state.
+- `results.js` resolves the active tab from `spaces()`, `panes()` and `terminals()`. The nearest pane on the same machine wins. The source actions call `pane.focus` or `terminal.peek`. The button uses `layout.select`, `layout.show` and `layout.hide`.
+- `feed.js` validates the local file. `artifacts.js` extracts and deduplicates links and file paths once per file change. `TextView.markdown` uses selectable text, disables raw HTML and routes clicks through the same list of validated destinations. The icons ship with the mod.
+- `hook/results.py` requires Python 3.9+ on macOS or Linux. A synchronous Stop handler receives the message over standard input. A lock serializes updates and atomic replacement prevents partial reads. A repeated event for the same turn updates one entry. Errors never request a continuation.
 
-- Verify your own terminal first with `hc get "$HC_TERMINAL_ID"`. Compare the foreground folder and program to your actual process. A shared server can inherit another terminal's ID. Use `codex --no-daemon` for Codex in Herdr. Skip publication if ownership is uncertain.
-- Send one `hc label` command with the actual title and destination together. Use arguments or shell variables with proper quoting. Never evaluate text supplied by an agent as a shell expression.
-- For a short-lived helper, report the deliverable to its parent so the parent can publish it in its own longer-lived terminal. A helper should never overwrite another terminal's labels.
-- Send a normal final reply too. Publishing only annotates the terminal.
+## Compatibility
 
-```sh
-title='Checkout report'
-destination="$HOME/orbit/reports/checkout.md"
-hc label "$HC_TERMINAL_ID" "result.title=$title" "result.link=$destination" "result.at=$(date +%s)"
-```
+Existing `result.title`, `result.link` and optional `result.at` labels keep working without a connector, including on remote terminals. These rows have no unread badge. The last manual result remains until replaced, cleared or removed with its terminal. Labels are visible to other users of that Core. Keep private details out of them.
 
-Use a short, single-line title. The destination can be an absolute HTTP(S) URL with a host, an absolute POSIX or Windows path, or a path starting with `~/`. Web addresses use ASCII hostnames or IP literals, with optional ports. Encode spaces in URLs. Use the actual path for a file. Remote paths are copied as text. User information in web addresses, unsupported schemes, relative paths and control characters are rejected. Labels are visible to other clients of that Core. Omit signed URLs, secrets and private information.
+## Watch out
 
-Every publication replaces the previous pair for that terminal. `result.at` is optional Unix time in seconds. Clear the three labels for a new task with `hc label "$HC_TERMINAL_ID" result.title= result.link= result.at=`. If you omit the timestamp when replacing a dated result, clear its old value with `result.at=` in the same command.
+- Use `codex --no-daemon` in Herdr. The handler requires a local `HC_TERMINAL_ID` and a matching foreground ancestor. The view also verifies the terminal creation time. Never use a matching directory as proof of ownership.
+- Helpers started in their own Herdr terminals can contribute replies. A captured helper that disappears can fall back to its recorded adopted parent. An address that has been reused, moved to another tab or become ambiguous cannot use this fallback. The mod does not collect internal model subagent messages separately.
+- A Stop payload over 2 MiB is skipped. The file stays under 900 KiB, below the host's 1 MiB read limit. The newest 10 replies per terminal and 100 total compete for that space. Replies over 48 KiB carry a truncation notice. A reply shows up to 16 unique destinations.
+- `status` checks the local definition only. Check actual trust through Codex `/hooks`. If Python or `hc` moved, reconnect from the installed script and review the new command. Automatic capture does not backfill old sessions.
 
 ## Verify
 
@@ -62,12 +75,12 @@ herdr-app check "${HERDR_APP_HOME:-$HOME/.config/herdr-app}/mods/agent-results"
 herdr-app status
 ```
 
-- Open **Agent Results** from the palette. The empty view includes **Copy instructions**.
-- In a disposable pane, publish a test destination, then replace it. The list should have one row for that terminal. Click the copy icon and verify the full text. A URL opens only on an explicit click. File paths only copy.
-- Check that another tab hides the result and switching back restores it. A helper's address should peek at its live terminal. A pane address should focus its exact pane. Unrelated or ambiguous terminals stay hidden.
-- If the button is installed, check its count, toggle it, then open Files and Changes. Check `herdr-app status` for errors. Keep the user's shortcuts and original selection.
-- Run `npm test` from the repository root for the automated checks. The host checks and sample recording used Herdr 0.1.21 and herdr-core 0.1.23 on macOS, with a second local Core for remote addressing.
+- Run `npm test` from the checkout. The tests use isolated settings. No additional packages are needed.
+- Have an agent respond normally in a new connected Herdr terminal. Check that the timestamp, source and final text appear without any publishing command. Repeat with a text-only reply. The previous turn should still be there.
+- Open a second tab in the same folder and make sure the first tab's answers stay hidden. Check a temporary helper and the source button. Verify both the panel and palette dialog.
+- Compare **All** with **Artifacts**. Expand and copy one reply. Mark the filtered list read. Any unread text-only reply should still count. Check that a file path only copies and a URL opens only on an explicit click.
+- The native checks used Herdr 0.1.21 and herdr-core 0.1.23 on macOS with Codex CLI 0.180.0. The optional Claude Code adapter was tested with sample payloads.
 
 ## Remove
 
-Switch the side panel to Files or Changes first. Remove only `results-button` and `results` from your custom layout. If using the example layout, switch back to your previous layout before removing the example. Remove the `mods/agent-results/` folder. This leaves terminals and labels intact. Clear labels separately on terminals you own if desired.
+Disconnect each enabled client using the [installed handler](README.md#disconnect-or-clear-history) before removing the mod. Clear local history separately if requested. Switch the side panel to Files or Changes, then remove only `results-button` and `results` from the custom layout. If using the example layout, return to the previous layout before removing it. Remove the installed `mods/agent-results/` directory. This leaves terminals and manual labels intact.
