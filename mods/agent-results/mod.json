@@ -1,0 +1,18 @@
+{
+  "place": "none",
+  "title": "Agent Results",
+  "overlay": {
+    "kind": "dialog",
+    "width": 500
+  },
+  "palette": [
+    {
+      "title": "Agent Results",
+      "command": "mod.open",
+      "args": {
+        "name": "agent-results"
+      },
+      "words": "links reports previews artifacts tab"
+    }
+  ]
+}
